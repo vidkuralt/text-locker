@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Text Locker: password-encrypt text and links</title>
+<meta name="description" content="Encrypt text, notes or links with a password, entirely in your browser. Share the result as a link or a block of text.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%94%92%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0a0e17; --bg2: #151922; --bg3: #1e2530; --accent: #00d4aa; --accent2: #0096ff;
+    --text: #e8edf4; --muted: #8b96a8; --border: #2a3241; --err: #ff6b6b;
+    --mono: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 18px 60px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h1 span { color: var(--accent); }
+  .sub { margin: 0 0 24px; color: var(--muted); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; }
+  .tab { flex: 1; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg2);
+    color: var(--muted); font-weight: 600; cursor: pointer; }
+  .tab[aria-selected="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+  .card { padding: 20px; background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; }
+  label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  label:first-child { margin-top: 0; }
+  textarea, input { width: 100%; padding: 10px 12px; color: var(--text); background: var(--bg3);
+    border: 1px solid var(--border); border-radius: 9px; font: 14px var(--mono); }
+  textarea { min-height: 150px; resize: vertical; }
+  textarea:focus, input:focus { outline: none; border-color: var(--accent); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .two { grid-template-columns: 1fr; } }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  button.btn { padding: 10px 16px; border: 0; border-radius: 9px; font-weight: 700; cursor: pointer;
+    color: var(--bg); background: var(--accent); }
+  button.btn.ghost { color: var(--text); background: var(--bg3); border: 1px solid var(--border); }
+  button.btn:hover { filter: brightness(1.1); }
+  button[disabled] { opacity: .55; cursor: wait; }
+  .meter { height: 5px; margin-top: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--err); transition: width .2s, background .2s; }
+  .hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .msg { min-height: 20px; margin-top: 12px; font-size: 13px; }
+  .msg.ok { color: var(--accent); } .msg.err { color: var(--err); }
+  .out { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .result { white-space: pre-wrap; word-break: break-word; padding: 12px; background: var(--bg3);
+    border: 1px solid var(--border); border-radius: 9px; font-family: var(--mono); font-size: 14px; }
+  .result a { color: var(--accent2); }
+  .opts { display: flex; gap: 16px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+  .opts input { width: auto; }
+  details { margin-top: 26px; color: var(--muted); font-size: 13px; }
+  summary { cursor: pointer; color: var(--text); font-weight: 600; }
+  footer { margin-top: 30px; font-size: 12px; color: var(--muted); text-align: center; }
+  footer a { color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Text <span>Locker</span></h1>
+  <p class="sub">Lock text, notes or links with a password. Everything happens in your browser; nothing is uploaded.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabLock" aria-selected="true">Lock</button>
+    <button class="tab" role="tab" id="tabUnlock" aria-selected="false">Unlock</button>
+  </div>
+
+  <!-- LOCK -->
+  <section class="card" id="paneLock">
+    <label for="plain">Text to lock</label>
+    <textarea id="plain" placeholder="Links, notes, a message…" spellcheck="false"></textarea>
+    <div class="two">
+      <div>
+        <label for="p1">Password</label>
+        <input id="p1" type="password" autocomplete="new-password">
+        <div class="meter"><i id="meter"></i></div>
+        <div class="hint" id="strength">Use 4–5 random words.</div>
+      </div>
+      <div>
+        <label for="p2">Repeat password</label>
+        <input id="p2" type="password" autocomplete="new-password">
+      </div>
+    </div>
+    <div class="row"><button class="btn" id="doLock">Lock</button></div>
+    <div class="msg" id="lockMsg"></div>
+
+    <div class="out" id="lockOut" hidden>
+      <label for="shareLink">Share as a link (the content is in the part after #, which is never sent to any server)</label>
+      <textarea id="shareLink" readonly style="min-height:80px"></textarea>
+      <div class="row">
+        <button class="btn ghost" data-copy="shareLink">Copy link</button>
+        <button class="btn ghost" data-copy="block">Copy as text block</button>
+        <button class="btn ghost" data-copy="yaml">Copy as YAML</button>
+      </div>
+      <textarea id="block" hidden></textarea><textarea id="yaml" hidden></textarea>
+    </div>
+  </section>
+
+  <!-- UNLOCK -->
+  <section class="card" id="paneUnlock" hidden>
+    <label for="cipher">Locked link or text block</label>
+    <textarea id="cipher" placeholder="Paste a Text Locker link or block" spellcheck="false" style="min-height:90px"></textarea>
+    <label for="pu">Password</label>
+    <input id="pu" type="password" autocomplete="off">
+    <div class="row"><button class="btn" id="doUnlock">Unlock</button></div>
+    <div class="msg" id="unlockMsg"></div>
+    <div class="out" id="unlockOut" hidden>
+      <label>Unlocked text</label>
+      <div class="result" id="result"></div>
+      <div class="opts"><label><input type="checkbox" id="autohide" checked> Hide again after 5 minutes</label></div>
+      <div class="row">
+        <button class="btn ghost" id="copyResult">Copy</button>
+        <button class="btn ghost" id="clearResult">Hide now</button>
+      </div>
+    </div>
+  </section>
+
+  <details>
+    <summary>How secure is this?</summary>
+    <p>The password is turned into a 256-bit key with PBKDF2-SHA-256 (600,000 iterations and a random salt), and the text is encrypted with AES-256-GCM using the browser's built-in Web Crypto. A wrong password or any change to the locked data is detected and rejected.</p>
+    <p>Anyone who gets the link or block can try to guess the password on their own computer as often as they like, so the password is the only real protection. Several random words are far stronger than a short complex password. There is no way to recover a forgotten password.</p>
+    <p>Links keep the locked data after the <code>#</code>, which browsers do not send to servers, and this page sends no data anywhere.</p>
+  </details>
+
+  <footer>Text Locker · <a href="https://github.com/vidkuralt/text-locker">Source on GitHub</a> · MIT licence · by <a href="https://vidkuralt.github.io">Vid Kuralt</a></footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var ITER = 600000, enc = new TextEncoder(), dec = new TextDecoder();
+  var $ = function (id) { return document.getElementById(id); };
+  var hideTimer;
+
+  /* ---------- encoding helpers ---------- */
+  function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+  function unb64(str) { var s = atob(str), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function toUrl(str) { return btoa(unescape(encodeURIComponent(str))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function fromUrl(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; return decodeURIComponent(escape(atob(str))); }
+
+  /* ---------- crypto (same format as the Shared Folder vault: v, iter, salt, iv, data) ---------- */
+  function key(pw, salt, iter) {
+    return crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' },
+        k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    });
+  }
+  function lock(pw, text) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    return key(pw, salt, ITER).then(function (k) { return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, enc.encode(text)); })
+      .then(function (ct) { return { v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), data: b64(new Uint8Array(ct)) }; });
+  }
+  function unlock(pw, box) {
+    return key(pw, unb64(box.salt), box.iter).then(function (k) {
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, k, unb64(box.data));
+    }).then(function (pt) { return dec.decode(pt); });
+  }
+
+  /* Accepts a share link, a bare fragment, a JSON block or a YAML block. */
+  function parseBox(input) {
+    var s = input.trim(), box;
+    if (s.indexOf('#') !== -1) s = s.slice(s.indexOf('#') + 1);
+    if (s.charAt(0) === '{') box = JSON.parse(s);
+    else if (/^\s*(#.*\n)*\s*v\s*:/m.test(input) || /data\s*:/.test(input)) {
+      box = {};
+      input.split(/\r?\n/).forEach(function (line) {
+        var m = line.match(/^\s*(v|iter|salt|iv|data)\s*:\s*"?([^"\s]*)"?\s*$/);
+        if (m) box[m[1]] = m[2];
+      });
+    } else box = JSON.parse(fromUrl(s));
+    box.iter = parseInt(box.iter, 10);
+    if (!box.salt || !box.iv || !box.data || !box.iter) throw new Error('not a locked text');
+    return box;
+  }
+
+  /* ---------- UI ---------- */
+  function say(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
+  function showTab(which) {
+    var lockTab = which === 'lock';
+    $('tabLock').setAttribute('aria-selected', lockTab); $('tabUnlock').setAttribute('aria-selected', !lockTab);
+    $('paneLock').hidden = !lockTab; $('paneUnlock').hidden = lockTab;
+  }
+  $('tabLock').onclick = function () { showTab('lock'); };
+  $('tabUnlock').onclick = function () { showTab('unlock'); };
+
+  function strength(pw) {
+    var pool = 0;
+    if (/[a-z]/.test(pw)) pool += 26; if (/[A-Z]/.test(pw)) pool += 26;
+    if (/[0-9]/.test(pw)) pool += 10; if (/[^a-zA-Z0-9]/.test(pw)) pool += 33;
+    return pw.length * Math.log2(pool || 1);
+  }
+  $('p1').addEventListener('input', function () {
+    var bits = strength(this.value), pct = Math.min(100, bits / 80 * 100);
+    $('meter').style.width = pct + '%';
+    $('meter').style.background = bits < 45 ? 'var(--err)' : bits < 65 ? '#f5b041' : 'var(--accent)';
+    $('strength').textContent = !this.value ? 'Use 4–5 random words.' : bits < 45 ? 'Weak: easy to guess offline.' : bits < 65 ? 'OK, longer is better.' : 'Strong.';
+  });
+
+  $('doLock').onclick = function () {
+    var text = $('plain').value, pw = $('p1').value;
+    if (!text) return say($('lockMsg'), 'Nothing to lock.');
+    if (pw.length < 10) return say($('lockMsg'), 'Use at least 10 characters; several random words are best.');
+    if (pw !== $('p2').value) return say($('lockMsg'), 'The passwords do not match.');
+    var btn = this; btn.disabled = true; say($('lockMsg'), 'Locking…', true);
+    lock(pw, text).then(function (box) {
+      return unlock(pw, box).then(function (back) {           /* self-test */
+        if (back !== text) throw new Error('self-test failed');
+        var base = location.href.split('#')[0];
+        $('shareLink').value = base + '#' + toUrl(JSON.stringify(box));
+        $('block').value = JSON.stringify(box);
+        $('yaml').value = 'v: 1\niter: ' + box.iter + '\nsalt: "' + box.salt + '"\niv: "' + box.iv + '"\ndata: "' + box.data + '"\n';
+        $('lockOut').hidden = false;
+        $('p1').value = $('p2').value = '';
+        say($('lockMsg'), 'Locked. Share the link, and send the password separately.', true);
+      });
+    }).catch(function (e) { say($('lockMsg'), 'Failed: ' + e.message); })
+      .then(function () { btn.disabled = false; });
+  };
+
+  function linkify(text) {
+    var out = document.createDocumentFragment(), re = /https?:\/\/[^\s<>"']+/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      out.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var a = document.createElement('a'); a.href = m[0]; a.textContent = m[0];
+      a.target = '_blank'; a.rel = 'noopener noreferrer'; out.appendChild(a);
+      last = m.index + m[0].length;
+    }
+    out.appendChild(document.createTextNode(text.slice(last)));
+    return out;
+  }
+  function hideResult() {
+    clearTimeout(hideTimer); $('result').textContent = ''; $('unlockOut').hidden = true;
+  }
+
+  $('doUnlock').onclick = function () {
+    var box;
+    try { box = parseBox($('cipher').value); } catch (e) { return say($('unlockMsg'), 'This is not a Text Locker link or block.'); }
+    if (!$('pu').value) return say($('unlockMsg'), 'Enter the password.');
+    var btn = this; btn.disabled = true; say($('unlockMsg'), 'Unlocking…', true);
+    unlock($('pu').value, box).then(function (text) {
+      $('result').textContent = ''; $('result').appendChild(linkify(text));
+      $('unlockOut').hidden = false; $('pu').value = '';
+      say($('unlockMsg'), 'Unlocked.', true);
+      clearTimeout(hideTimer);
+      if ($('autohide').checked) hideTimer = setTimeout(hideResult, 5 * 60 * 1000);
+    }).catch(function () { say($('unlockMsg'), 'Wrong password, or the link is damaged.'); })
+      .then(function () { btn.disabled = false; });
+  };
+  $('pu').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('doUnlock').click(); });
+  $('clearResult').onclick = hideResult;
+
+  function copy(text, el) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).catch(function () {
+      var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+      document.execCommand('copy'); t.remove();
+    }).then(function () { var o = el.textContent; el.textContent = 'Copied'; setTimeout(function () { el.textContent = o; }, 1200); });
+  }
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.onclick = function () { copy($(b.getAttribute('data-copy')).value, b); };
+  });
+  $('copyResult').onclick = function () { copy($('result').textContent, this); };
+
+  /* Opened from a share link: go straight to Unlock. */
+  if (location.hash.length > 1) {
+    $('cipher').value = location.href;
+    showTab('unlock');
+    $('pu').focus();
+    history.replaceState(null, '', location.pathname);   /* keep the locked data out of the address bar */
+  }
+})();
+</script>
+</body>
+</html>
